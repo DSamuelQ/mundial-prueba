@@ -47,7 +47,7 @@ export class GruposService {
   async create(createGrupoDto: CreateGrupoDto) {
     const data = this.normalizeAndValidate(createGrupoDto);
 
-    if (!data.nombre || !data.descripcion) {
+    if (!data.nombre) {
       throw new BadRequestException('Faltan campos requeridos');
     }
 
