@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ConfirmarSorteoDto } from './dto/confirmar-sorteo.dto';
 import { PreviewSorteoDto } from './dto/preview-sorteo.dto';
@@ -8,6 +8,16 @@ import { SorteosService } from './sorteos.service';
 @Controller('sorteos')
 export class SorteosController {
   constructor(private readonly sorteosService: SorteosService) {}
+
+  @Get()
+  @ApiOperation({
+    summary:
+      'Devuelve los sorteos almacenados, con sus grupos y equipos, en un formato listo para frontend.',
+  })
+  @ApiResponse({ status: 200, description: 'Listado de sorteos' })
+  findAll() {
+    return this.sorteosService.findAll();
+  }
 
   @Post('preview')
   @ApiOperation({

@@ -106,6 +106,12 @@ export class SorteosService {
   }
 
   // Función para guardar el sorteo previsualizado en la DB
+  private toFechaSorteo(value: Date | string | null | undefined): string {
+    if (!value) return '';
+    const d = value instanceof Date ? value : new Date(value);
+    return d.toISOString().slice(0, 10);
+  }
+
   async confirmar(dto: ConfirmarSorteoDto) {
     const n = Number(dto.cantidad_grupos);
     await this.validateCantidadGrupos(n);
@@ -195,14 +201,118 @@ export class SorteosService {
 
     await this.equiposRepository.save(toSave);
 
-    // Guardar snapshot del sorteo
-    const snapshot = { cantidad_grupos: n, grupos: dto.grupos };
+    // Guardar snapshot del sorteo (con detalle suficiente para listar luego)
+    const snapshotGrupos = dto.grupos.map((g) => {
+      const grupo = grupoById.get(Number(g.id_grupo));
+
+      return {
+        id_grupo: Number(g.id_grupo),
+        nombre: grupo?.nombre ?? null,
+        descripcion: grupo?.descripcion ?? null,
+        equipos: (g.equipos ?? [])
+          .map((eid) => equipoById.get(Number(eid)))
+          .filter((e): e is Equipo => !!e)
+          .map((e) => ({
+            id_equipo: e.id_equipo,
+            nombre_pais: e.nombre_pais,
+            codigo_fifa: e.codigo_fifa,
+            ranking_fifa: e.ranking_fifa,
+          })),
+      };
+    });
+
+    const snapshot = { cantidad_grupos: n, grupos: snapshotGrupos };
     await this.sorteosRepository.save({ cantidad_grupos: n, snapshot });
 
     return this.gruposRepository.find({
       where: { id_grupo: In(groupIds) },
       relations: { equipos: true },
       order: { id_grupo: 'ASC' },
+    });
+  }
+
+  async findAll() {
+    const sorteos = await this.sorteosRepository.find({
+      order: { id_sorteo: 'ASC' },
+    });
+
+    // Enriquecer en caso de snapshots antiguos (que guardaban solo IDs)
+    const allSnapshotGrupos = sorteos.flatMap((s) =>
+      Array.isArray(s.snapshot?.grupos) ? s.snapshot.grupos : [],
+    );
+
+    const groupIds = Array.from(
+      new Set(
+        allSnapshotGrupos
+          .map((g) => Number(g?.id_grupo))
+          .filter((id) => Number.isInteger(id)),
+      ),
+    );
+
+    const equipoIds = Array.from(
+      new Set(
+        allSnapshotGrupos
+          .flatMap((g) => (Array.isArray(g?.equipos) ? g.equipos : []))
+          .map((x) => Number(x))
+          .filter((id) => Number.isInteger(id)),
+      ),
+    );
+
+    const [grupos, equipos] = await Promise.all([
+      groupIds.length
+        ? this.gruposRepository.find({ where: { id_grupo: In(groupIds) } })
+        : Promise.resolve([] as Grupo[]),
+      equipoIds.length
+        ? this.equiposRepository.find({ where: { id_equipo: In(equipoIds) } })
+        : Promise.resolve([] as Equipo[]),
+    ]);
+
+    const grupoById = new Map(grupos.map((g) => [g.id_grupo, g]));
+    const equipoById = new Map(equipos.map((e) => [e.id_equipo, e]));
+
+    return sorteos.map((s) => {
+      const rawGrupos = Array.isArray(s.snapshot?.grupos) ? s.snapshot.grupos : [];
+
+      const gruposOut = rawGrupos.map((rg) => {
+        const id_grupo = Number(rg?.id_grupo);
+        const grupo = grupoById.get(id_grupo);
+
+        const rawEquipos = Array.isArray(rg?.equipos) ? rg.equipos : [];
+        const equiposOut = rawEquipos
+          .map((re) => {
+            if (typeof re === 'number' || typeof re === 'string') {
+              const equipo = equipoById.get(Number(re));
+              if (!equipo) return null;
+              return {
+                id_equipo: equipo.id_equipo,
+                nombre_pais: equipo.nombre_pais,
+                codigo_fifa: equipo.codigo_fifa,
+                ranking_fifa: equipo.ranking_fifa,
+              };
+            }
+
+            return {
+              id_equipo: Number(re?.id_equipo),
+              nombre_pais: re?.nombre_pais,
+              codigo_fifa: re?.codigo_fifa,
+              ranking_fifa: Number(re?.ranking_fifa),
+            };
+          })
+          .filter(Boolean);
+
+        return {
+          id_grupo,
+          nombre: rg?.nombre ?? grupo?.nombre ?? null,
+          descripcion: rg?.descripcion ?? grupo?.descripcion ?? null,
+          equipos: equiposOut,
+        };
+      });
+
+      return {
+        id_sorteo: s.id_sorteo,
+        fecha_sorteo: this.toFechaSorteo(s.createdAt),
+        grupos: gruposOut,
+      };
     });
   }
 }
