@@ -10,7 +10,7 @@ export class Grupo {
   nombre: string;
 
   @Column({ type: 'varchar', length: 175, nullable: true })
-  descripcion: string;
+  descripcion?: string;
 
   @OneToMany(() => Equipo, (equipo) => equipo.grupo)
   equipos: Equipo[];

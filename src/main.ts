@@ -12,22 +12,20 @@ async function bootstrap() {
       'API REST para administrar equipos, jugadores, grupos y realizar sorteos automáticos equitativos',
     )
     .setVersion('1.0.0')
-    .addTag(
-      'Equipos',
-      'Gestión de equipos',
-    )
-    .addTag(
-      'Grupos',
-      'Gestión de grupos',
-    )
-    .addTag(
-      'Sorteo',
-      'Sorteos automáticos',
-    )
+    .addTag('Equipos', 'Gestión de equipos')
+    .addTag('Grupos', 'Gestión de grupos')
+    .addTag('Sorteo', 'Sorteos automáticos')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
+
+  // Habilitar CORS para permitir solicitudes desde el frontend
+  app.enableCors({
+    origin: process.env.FRONT_URL || 'http://localhost:3000',
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    credentials: true,
+  });
 
   const port = process.env.PORT ?? 5000;
   await app.listen(port);
@@ -35,4 +33,3 @@ async function bootstrap() {
   console.log(`Documentación en http://localhost:${port}/api/docs`);
 }
 bootstrap();
-

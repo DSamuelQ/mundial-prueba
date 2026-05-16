@@ -29,15 +29,6 @@ export class GruposService {
       }
     }
 
-    if (descripcion !== undefined) {
-      if (!descripcion) throw new BadRequestException('descripcion es requerida');
-      if (descripcion.length > 175) {
-        throw new BadRequestException(
-          'descripcion no puede exceder 175 caracteres',
-        );
-      }
-    }
-
     return {
       ...(nombre !== undefined ? { nombre } : {}),
       ...(descripcion !== undefined ? { descripcion } : {}),
