@@ -16,7 +16,7 @@ export class SorteosController {
   })
   @ApiResponse({ status: 201, description: 'Preview generado' })
   preview(@Body() dto: PreviewSorteoDto) {
-    return this.sorteosService.preview(dto.cantidad_grupos, dto.seed);
+    return this.sorteosService.preview(dto.cantidad_grupos);
   }
 
   @Post('confirm')

@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { randomUUID, createHash } from 'crypto';
+import { randomUUID } from 'crypto';
 import { Equipo } from '../equipos/entities/equipo.entity';
 import { Grupo } from '../grupos/entities/grupo.entity';
+import { Sorteo } from './sorteo.entity';
 import { ConfirmarSorteoDto } from './dto/confirmar-sorteo.dto';
 
 @Injectable()
@@ -13,35 +14,32 @@ export class SorteosService {
     private readonly gruposRepository: Repository<Grupo>,
     @InjectRepository(Equipo)
     private readonly equiposRepository: Repository<Equipo>,
+    @InjectRepository(Sorteo)
+    private readonly sorteosRepository: Repository<Sorteo>,
   ) {}
 
-  private seededRandom(seed: string) {
-    // PRNG simple basado en hash (suficiente para reproducibilidad, no criptográfico)
-    let state = parseInt(createHash('sha256').update(seed).digest('hex').slice(0, 8), 16);
-    return () => {
-      // LCG
-      state = (1664525 * state + 1013904223) >>> 0;
-      return state / 0xffffffff;
-    };
-  }
-
-  private shuffle<T>(arr: T[], rnd: () => number): T[] {
+  // Función para barajar equipos aleatoriamente
+  private shuffle<T>(arr: T[]): T[] {
     for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(rnd() * (i + 1));
+      const j = Math.floor(Math.random() * (i + 1));
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     return arr;
   }
 
+  // Validaciones
   private async validateCantidadGrupos(n: number) {
+    // Si la entrada no es un numero entero
     if (!Number.isInteger(n)) {
       throw new BadRequestException('La cantidad de grupos debe ser numérica');
     }
-    if (n <= 2) {
-      throw new BadRequestException('La cantidad de grupos debe ser mayor a 2');
+    // Si la entrada es menor a 2 no debe dejar crear el sorteo
+    if (n < 2) {
+      throw new BadRequestException('La cantidad de grupos debe ser mínimo 2');
     }
 
     const totalGrupos = await this.gruposRepository.count();
+    // Si la entrada es mayor a los grupos existenes
     if (n > totalGrupos) {
       throw new BadRequestException(
         'La cantidad de grupos no puede ser mayor a los que existen en la DB',
@@ -49,7 +47,8 @@ export class SorteosService {
     }
   }
 
-  async preview(cantidadGrupos: number, seed?: string) {
+  // Función para generar el sorteo (previsualizar y no guardar en la DB)
+  async preview(cantidadGrupos: number) {
     const n = Number(cantidadGrupos);
     await this.validateCantidadGrupos(n);
 
@@ -61,6 +60,7 @@ export class SorteosService {
       throw new BadRequestException('No hay equipos para asignar');
     }
 
+    // Función matemática para verificar que se distribuyan equitativamente
     if (totalEquipos % n !== 0) {
       throw new BadRequestException(
         `No se puede distribuir equitativamente: hay ${totalEquipos} equipos y ${n} grupos`,
@@ -79,12 +79,12 @@ export class SorteosService {
     }
 
     const equiposPorGrupo = totalEquipos / n;
-
     const previewId = randomUUID();
-    const rnd = seed ? this.seededRandom(seed) : Math.random;
 
-    this.shuffle(equipos, rnd);
+    // Se barajan los equipos
+    this.shuffle(equipos);
 
+    // Se asignan a los grupos de forma equitativa
     const gruposPreview = grupos.map((g) => ({
       id_grupo: g.id_grupo,
       nombre: g.nombre,
@@ -101,15 +101,16 @@ export class SorteosService {
       previewId,
       cantidad_grupos: n,
       equipos_por_grupo: equiposPorGrupo,
-      seed: seed ?? null,
       grupos: gruposPreview,
     };
   }
 
+  // Función para guardar el sorteo previsualizado en la DB
   async confirmar(dto: ConfirmarSorteoDto) {
     const n = Number(dto.cantidad_grupos);
     await this.validateCantidadGrupos(n);
 
+    // Validaciones 
     if (!Array.isArray(dto.grupos) || dto.grupos.length !== n) {
       throw new BadRequestException('La asignación de grupos no coincide con la cantidad solicitada');
     }
@@ -151,6 +152,7 @@ export class SorteosService {
       }
     }
 
+    // Verificación de duplicados en la asignación de equipos
     const uniqueEquipoIds = new Set(equiposIdsFlat);
     if (uniqueEquipoIds.size !== equiposIdsFlat.length) {
       throw new BadRequestException('No se permiten equipos duplicados en la asignación');
@@ -192,6 +194,10 @@ export class SorteosService {
     }
 
     await this.equiposRepository.save(toSave);
+
+    // Guardar snapshot del sorteo
+    const snapshot = { cantidad_grupos: n, grupos: dto.grupos };
+    await this.sorteosRepository.save({ cantidad_grupos: n, snapshot });
 
     return this.gruposRepository.find({
       where: { id_grupo: In(groupIds) },

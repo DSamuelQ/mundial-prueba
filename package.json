@@ -17,7 +17,10 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "migration:generate": "ts-node --transpile-only ./node_modules/typeorm/cli.js -d ./src/data-source.ts migration:generate",
+    "migration:create": "ts-node --transpile-only ./node_modules/typeorm/cli.js -d ./src/data-source.ts migration:create",
+    "migration:run": "ts-node --transpile-only ./node_modules/typeorm/cli.js -d ./src/data-source.ts migration:run"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -26,7 +29,8 @@
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/swagger": "^11.4.3",
     "@nestjs/typeorm": "^11.0.1",
-    "mysql2": "^3.22.3",
+    "dotenv": "^17.4.2",
+    "pg": "^8.20.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.1",
